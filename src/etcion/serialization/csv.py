@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import csv
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 # Explicit imports across all metamodel layers ensure every concrete
 # Concept subclass is loaded into memory before the registry is built.
@@ -123,7 +123,9 @@ def _get_registry() -> dict[str, type[Concept]]:
     registry: dict[str, type[Concept]] = {}
 
     def _collect(base: type) -> None:
-        for sub in base.__subclasses__():
+        # Every subclass reached from Concept is itself a Concept subclass.
+        subclasses = cast("list[type[Concept]]", base.__subclasses__())
+        for sub in subclasses:
             registry[sub.__name__] = sub
             _collect(sub)
 
