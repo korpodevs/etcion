@@ -947,7 +947,7 @@ def deserialize_model(tree: etree._ElementTree) -> Model:
     # must not be captured as opaque (to avoid double-emission on round-trip).
     opaque: list[etree._Element] = []
     for child in root:
-        child_qname = etree.QName(child.tag)
+        child_qname = etree.QName(child)
         tag_local = child_qname.localname
         tag_ns = child_qname.namespace
         # Skip etcion-namespace elements: they are parsed explicitly.

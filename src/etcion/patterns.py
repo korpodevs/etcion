@@ -234,7 +234,8 @@ def _get_name_to_class() -> dict[str, type]:
     registry: dict[str, type] = {}
 
     def _collect(base: type) -> None:
-        for sub in base.__subclasses__():
+        subclasses: list[type] = base.__subclasses__()
+        for sub in subclasses:
             registry[sub.__name__] = sub
             _collect(sub)
 
