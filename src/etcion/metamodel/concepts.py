@@ -8,7 +8,11 @@ The four classes defined here form the top of the ArchiMate type hierarchy:
 * :class:`RelationshipConnector` -- a junction point in relationship chains.
 
 All four are abstract and cannot be instantiated directly.  Concrete
-subclasses are defined in later epics (EPIC-003, EPIC-004, EPIC-005).
+subclasses are defined in later epics (EPIC-003, EPIC-004, EPIC-005) and
+are deliberately *not* re-exported here: concrete element types live in the
+``etcion.metamodel.<layer>`` modules, and concrete relationship and connector
+types (including ``Junction``) live in :mod:`etcion.metamodel.relationships`.
+All of them are also available from the top-level :mod:`etcion` namespace.
 
 Reference: ADR-006, ADR-007, ADR-008, ADR-009.
 """
@@ -241,7 +245,9 @@ class RelationshipConnector(Concept):
     ``isinstance(junction, Relationship)`` is ``False``.
 
     The only concrete subtype defined by ArchiMate 3.2 is ``Junction``
-    (EPIC-005, FEAT-05.9).
+    (EPIC-005, FEAT-05.9), which lives in :mod:`etcion.metamodel.relationships`
+    alongside the other concrete relationship and connector types.  It is
+    also re-exported from the top-level namespace as ``etcion.Junction``.
 
     Direct instantiation raises :class:`TypeError`.
 
