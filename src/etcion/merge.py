@@ -33,11 +33,15 @@ class MergeResult:
         field values.  Populated even when a strategy resolved them.
     :param violations: Structural violations detected after merging (e.g.
         dangling relationship endpoints).
+    :param strategy: The conflict-resolution strategy passed to
+        :func:`merge_models`, or ``None`` for results not produced by it
+        (e.g. :func:`apply_diff`).
     """
 
     merged_model: Model
     conflicts: tuple[ConceptChange, ...] = field(default_factory=tuple)
     violations: tuple[Violation, ...] = field(default_factory=tuple)
+    strategy: str | None = None
 
     def summary(self) -> str:
         """Return a human-readable one-line summary of the merge result.
@@ -110,11 +114,17 @@ class MergeResult:
         objects are reduced to primitive types so that
         ``json.dumps(result.to_dict())`` succeeds without a custom encoder.
 
-        :returns: Dict with keys ``_schema_version``,
+        Each ``conflicts`` entry is :meth:`ConceptChange.to_dict()
+        <etcion.comparison.ConceptChange.to_dict>` (``concept_id``,
+        ``concept_type``, ``changes`` with per-field ``old`` / ``new``) plus a
+        ``changed_fields`` list of the changed field names.
+
+        :returns: Dict with keys ``_schema_version``, ``strategy``,
             ``merged_model_summary``, ``conflicts``, and ``violations``.
         """
         return {
             "_schema_version": "1.0",
+            "strategy": self.strategy,
             "merged_model_summary": {
                 "element_count": len(self.merged_model.elements) if self.merged_model else 0,
                 "relationship_count": len(self.merged_model.relationships)
@@ -122,12 +132,7 @@ class MergeResult:
                 else 0,
             },
             "conflicts": [
-                {
-                    "concept_id": c.concept_id,
-                    "concept_type": c.concept_type,
-                    "changed_fields": list(c.changes.keys()),
-                }
-                for c in self.conflicts
+                {**c.to_dict(), "changed_fields": list(c.changes.keys())} for c in self.conflicts
             ],
             "violations": [
                 {
@@ -319,6 +324,7 @@ def merge_models(
         merged_model=merged,
         conflicts=tuple(conflicts),
         violations=tuple(dangling_violations),
+        strategy=strategy,
     )
 
 

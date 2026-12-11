@@ -7,8 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **`MergeResult.to_dict()` now carries full conflict detail and the merge
+  strategy.** Each `conflicts` entry is `ConceptChange.to_dict()` (including
+  per-field `old` / `new` values) plus the existing `changed_fields` list, and
+  a top-level `strategy` key records the `merge_models` strategy (`null` for
+  `apply_diff` results). New `MergeResult.strategy` attribute. The change is
+  additive; `_schema_version` stays `"1.0"` (#109).
+
 ### Fixed
 
+- **`FieldChange.to_dict()` / `ConceptChange.to_dict()` / `ModelDiff.to_dict()`
+  are now `json.dumps`-clean for enum-valued fields.** A change to e.g.
+  `Access.access_mode` previously emitted raw enum members and made
+  `json.dumps` raise `TypeError`; values are now reduced to JSON primitives
+  (`"Read"`, `"Write"`, ...). The raw `FieldChange.old` / `.new` attributes are
+  unchanged (#109).
 - **Models with dict-form profile constraints now validate against the bundled
   XSD and import into Archi.** `<etcion:profileConstraints>` moved from after
   `<propertyDefinitions>` (where the schema allows no foreign elements) to

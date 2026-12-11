@@ -258,8 +258,9 @@ The dict has the following top-level keys:
 | Key | Description |
 |---|---|
 | `_schema_version` | Always `"1.0"` |
+| `strategy` | The `merge_models` strategy (`"prefer_base"`, `"prefer_fragment"`, `"custom"`), or `null` for `apply_diff` results |
 | `merged_model_summary` | Dict with `element_count` and `relationship_count` |
-| `conflicts` | List of `{concept_id, concept_type, changed_fields}` dicts |
+| `conflicts` | List of `{concept_id, concept_type, changes, changed_fields}` dicts; `changes` maps each field to `{old, new}` (same shape as `ConceptChange.to_dict()`) |
 | `violations` | List of `{relationship_id, reason}` dicts |
 
 ### Jupyter rendering
