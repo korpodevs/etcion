@@ -5,6 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Literal
 
+from pydantic_core import to_jsonable_python
+
 from etcion.metamodel.concepts import Concept, Relationship
 from etcion.metamodel.model import Model
 
@@ -32,8 +34,12 @@ class FieldChange:
         the values of a field-keyed mapping in :attr:`ConceptChange.changes`,
         and embedding the field name inside the value would duplicate it.
         Callers reconstructing a flat row can use the outer dict key.
+
+        Values are reduced to JSON primitives (e.g. enum members become their
+        string value) so the result is ``json.dumps``-clean.  The raw
+        :attr:`old` / :attr:`new` attributes are left untouched.
         """
-        return {"old": self.old, "new": self.new}
+        return {"old": to_jsonable_python(self.old), "new": to_jsonable_python(self.new)}
 
 
 @dataclass(frozen=True)

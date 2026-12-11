@@ -79,6 +79,10 @@ _SPECIALIZATION_PROPDEF_ID = "propdef-specialization"
 _ETCION_NS = "https://etcion.dev/xml/1.0"
 _ETCION_NSMAP: dict[str | None, str] = {**NSMAP, "etcion": _ETCION_NS}
 
+# Opaque ArchiMate-namespace model children that ModelType places before
+# <elements>, with their relative order (#122).
+_HEAD_OPAQUE_RANK: dict[str, int] = {"properties": 1, "metadata": 2}
+
 
 def _to_exchange_id(internal_id: str) -> str:
     """Wrap bare UUID as ``id-{uuid}``; pass through if already prefixed."""
@@ -443,9 +447,21 @@ def serialize_model(
         for rel in model.relationships:
             rels_container.append(serialize_relationship(rel, id_mapper=mapper))
 
-    opaque = getattr(model, "_opaque_xml", [])
-    for node in opaque:
-        root.append(node)
+    # Opaque children captured by deserialize_model.  ModelType orders its
+    # children as: name+, documentation*, ##other*, properties?, metadata?,
+    # elements?, relationships?, organizations*, propertyDefinitions?, views?.
+    # Foreign-namespace nodes, <properties> and <metadata> therefore belong
+    # before <elements> and are inserted after <name> once the tree is complete
+    # (#122); everything else (e.g. <organizations>) stays here.
+    head_opaque: list[tuple[int, etree._Element]] = []
+    for node in getattr(model, "_opaque_xml", []):
+        qname = etree.QName(node)
+        if qname.namespace != ARCHIMATE_NS:
+            head_opaque.append((0, node))
+        elif qname.localname in _HEAD_OPAQUE_RANK:
+            head_opaque.append((_HEAD_OPAQUE_RANK[qname.localname], node))
+        else:
+            root.append(node)
 
     # XSD requires <propertyDefinitions> after elements, relationships, and
     # organizations (see ModelType in archimate3_Model.xsd).
@@ -521,7 +537,12 @@ def serialize_model(
 
     # Emit constraint metadata for profiles that use the dict constraint form
     # (Issue #52).  This element lives in the etcion custom namespace and is
-    # captured by the opaque mechanism on round-trip so it survives read_model.
+    # parsed explicitly by deserialize_model.  It is placed in ModelType's
+    # strict ##other wildcard directly after <name> (#122) -- the only
+    # schema-valid extension point at the model root.  etcion.xsd declares it
+    # for validate_exchange_format; tools validating with the plain Open Group
+    # XSDs (e.g. Archi) see a "strict wildcard, no declaration" error, which
+    # Archi deliberately ignores on import.
     # Format:
     #   <etcion:profileConstraints xmlns:etcion="...">
     #     <etcion:profile name="ProfileName">
@@ -531,8 +552,9 @@ def serialize_model(
     #     </etcion:profile>
     #   </etcion:profileConstraints>
     constraint_profiles = _collect_constraint_profiles(model, present_concept_types)
+    pc_root: etree._Element | None = None
     if constraint_profiles:
-        pc_root = etree.SubElement(root, f"{{{_ETCION_NS}}}profileConstraints")
+        pc_root = etree.Element(f"{{{_ETCION_NS}}}profileConstraints")
         for prof_name, type_attrs in constraint_profiles.items():
             p_el = etree.SubElement(pc_root, f"{{{_ETCION_NS}}}profile")
             p_el.set("name", prof_name)
@@ -550,6 +572,14 @@ def serialize_model(
         diagrams_el = etree.SubElement(views_el, f"{{{ARCHIMATE_NS}}}diagrams")
         for view in model.views:
             _serialize_view(view, diagrams_el, id_mapper=mapper)
+
+    # Head-of-model content goes directly after <name>, in schema order:
+    # etcion extension, other foreign nodes, <properties>, <metadata> (#122).
+    head: list[etree._Element] = [] if pc_root is None else [pc_root]
+    head.extend(node for _, node in sorted(head_opaque, key=lambda pair: pair[0]))
+    insert_at = root.index(name_el) + 1
+    for offset, node in enumerate(head):
+        root.insert(insert_at + offset, node)
 
     # Under the default "raise" policy, fail once with every offending id rather
     # than emitting XML that violates the bundled XSD (ADR-031 addendum, #117).
@@ -917,7 +947,7 @@ def deserialize_model(tree: etree._ElementTree) -> Model:
     # must not be captured as opaque (to avoid double-emission on round-trip).
     opaque: list[etree._Element] = []
     for child in root:
-        child_qname = etree.QName(child.tag)
+        child_qname = etree.QName(child)
         tag_local = child_qname.localname
         tag_ns = child_qname.namespace
         # Skip etcion-namespace elements: they are parsed explicitly.
@@ -957,20 +987,43 @@ def read_model(path: str | Path) -> Model:
 # IDREFs), which the Model schema alone does not cover (#119).
 _XSD_PATH = Path(__file__).parent / "schema" / "archimate3_Diagram.xsd"
 
+# Declares the etcion-namespace extension elements (e.g. profileConstraints)
+# that sit in ModelType's strict ##other wildcard (#122).
+_ETCION_XSD_PATH = Path(__file__).parent / "schema" / "etcion.xsd"
+
+
+def _load_exchange_schema() -> etree.XMLSchema:
+    """Build the validation schema: the Open Group set plus etcion.xsd.
+
+    A strict wildcard needs a declaration for every foreign element, so the
+    etcion schema is imported via a small in-memory wrapper that includes the
+    Diagram XSD (and, transitively, View and Model).
+    """
+    wrapper = (
+        '<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema" '
+        f'targetNamespace="{ARCHIMATE_NS}" elementFormDefault="qualified">'
+        f'<xs:import namespace="{_ETCION_NS}" schemaLocation="{_ETCION_XSD_PATH.as_uri()}"/>'
+        f'<xs:include schemaLocation="{_XSD_PATH.as_uri()}"/>'
+        "</xs:schema>"
+    )
+    parser = etree.XMLParser(no_network=True)
+    return etree.XMLSchema(etree.fromstring(wrapper.encode(), parser=parser))
+
 
 def validate_exchange_format(tree: etree._ElementTree) -> list[str]:
     """Validate a serialized Exchange Format tree against the bundled XSD set.
 
     Loads the full schema set (Model + View + Diagram) so the diagram side is
-    validated as well as the model side (#119).
+    validated as well as the model side (#119), plus ``etcion.xsd`` for the
+    etcion extension elements (#122).
 
     Returns a list of validation error strings (empty list means valid).
     Raises :exc:`FileNotFoundError` if the XSD has not been bundled yet.
     """
-    if not _XSD_PATH.exists():
-        raise FileNotFoundError(f"XSD not found at {_XSD_PATH}")
-    parser = etree.XMLParser(no_network=True)
-    schema = etree.XMLSchema(etree.parse(str(_XSD_PATH), parser=parser))
+    for path in (_XSD_PATH, _ETCION_XSD_PATH):
+        if not path.exists():
+            raise FileNotFoundError(f"XSD not found at {path}")
+    schema = _load_exchange_schema()
     if schema.validate(tree):
         return []
     return [str(e) for e in schema.error_log]

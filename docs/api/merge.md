@@ -110,6 +110,7 @@ class MergeResult:
     merged_model: Model
     conflicts: tuple[ConceptChange, ...] = ()
     violations: tuple[Violation, ...] = ()
+    strategy: str | None = None
 ```
 
 Immutable result returned by `merge_models()` and `apply_diff()`.
@@ -119,6 +120,7 @@ Immutable result returned by `merge_models()` and `apply_diff()`.
 | `merged_model` | `Model` | The new model produced by combining base and fragment. |
 | `conflicts` | `tuple[ConceptChange, ...]` | Concepts that existed in both models with differing field values. Populated even when a strategy resolved them. |
 | `violations` | `tuple[Violation, ...]` | Structural violations detected after merging (e.g. dangling relationship endpoints). |
+| `strategy` | `str \| None` | The strategy passed to `merge_models()`; `None` for `apply_diff()` results. |
 
 **Dunder methods**
 
@@ -151,8 +153,11 @@ Includes `_schema_version: "1.0"` for forward compatibility. All nested objects 
 reduced to primitive types so that `json.dumps(result.to_dict())` succeeds without a
 custom encoder.
 
-**Returns** `dict` with keys `_schema_version`, `merged_model_summary`, `conflicts`,
-and `violations`.
+Each `conflicts` entry is `ConceptChange.to_dict()` (`concept_id`, `concept_type`,
+`changes` with per-field `old` / `new`) plus a `changed_fields` list.
+
+**Returns** `dict` with keys `_schema_version`, `strategy`, `merged_model_summary`,
+`conflicts`, and `violations`.
 
 ---
 

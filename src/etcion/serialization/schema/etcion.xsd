@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+    etcion extensions to the ArchiMate Exchange Format.
+
+    Elements in this namespace are placed in the strict ##other wildcard that
+    ModelType inherits from NamedReferenceableType (directly after <name> /
+    <documentation>).  A strict wildcard requires a declaration for the
+    foreign element, so validate_exchange_format imports this schema alongside
+    the bundled Open Group XSDs.  See ADR-031 (Issue #122).
+-->
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"
+           xmlns="https://etcion.dev/xml/1.0"
+           targetNamespace="https://etcion.dev/xml/1.0"
+           elementFormDefault="qualified"
+           attributeFormDefault="unqualified">
+
+    <xs:element name="profileConstraints" type="ProfileConstraintsType">
+        <xs:annotation>
+            <xs:documentation>
+                Constraint metadata for profiles that use the dict constraint form
+                (Issue #52), keyed by profile name, then element/relationship XML tag.
+            </xs:documentation>
+        </xs:annotation>
+    </xs:element>
+
+    <xs:complexType name="ProfileConstraintsType">
+        <xs:sequence>
+            <xs:element name="profile" type="ProfileType" minOccurs="0" maxOccurs="unbounded" />
+        </xs:sequence>
+    </xs:complexType>
+
+    <xs:complexType name="ProfileType">
+        <xs:sequence>
+            <xs:element name="elementType" type="ElementTypeType" minOccurs="0" maxOccurs="unbounded" />
+        </xs:sequence>
+        <xs:attribute name="name" type="xs:string" use="required" />
+    </xs:complexType>
+
+    <xs:complexType name="ElementTypeType">
+        <xs:sequence>
+            <xs:element name="attr" type="AttrType" minOccurs="0" maxOccurs="unbounded" />
+        </xs:sequence>
+        <xs:attribute name="tag" type="xs:string" use="required" />
+    </xs:complexType>
+
+    <xs:complexType name="AttrType">
+        <xs:annotation>
+            <xs:documentation>JSON-encoded constraint dict for one attribute.</xs:documentation>
+        </xs:annotation>
+        <xs:simpleContent>
+            <xs:extension base="xs:string">
+                <xs:attribute name="name" type="xs:string" use="required" />
+            </xs:extension>
+        </xs:simpleContent>
+    </xs:complexType>
+
+</xs:schema>

@@ -7,9 +7,10 @@ import json
 import pytest
 
 from etcion.comparison import ConceptChange, FieldChange, ModelDiff, diff_models
-from etcion.metamodel.business import BusinessActor, BusinessRole
+from etcion.enums import AccessMode
+from etcion.metamodel.business import BusinessActor, BusinessObject, BusinessRole
 from etcion.metamodel.model import Model
-from etcion.metamodel.relationships import Association
+from etcion.metamodel.relationships import Access, Association
 
 # ---------------------------------------------------------------------------
 # Fixtures
@@ -275,6 +276,31 @@ class TestFieldChangeToDict:
         """to_dict must not sanitize values; that is json.dumps's job."""
         fc = FieldChange(field="extended_attributes", old={"a": 1}, new={"a": 2, "b": 3})
         assert fc.to_dict() == {"old": {"a": 1}, "new": {"a": 2, "b": 3}}
+
+    def test_enum_values_reduced_to_json_primitives(self) -> None:
+        """Enum-valued fields (e.g. Access.access_mode) must be json.dumps-clean (Issue #109)."""
+        fc = FieldChange(field="access_mode", old=AccessMode.READ, new=AccessMode.WRITE)
+        assert fc.to_dict() == {"old": "Read", "new": "Write"}
+        json.dumps(fc.to_dict())
+
+    def test_raw_values_untouched(self) -> None:
+        """Only the dict form is reduced; old/new keep their original types for apply_diff."""
+        fc = FieldChange(field="access_mode", old=AccessMode.READ, new=AccessMode.WRITE)
+        fc.to_dict()
+        assert fc.new is AccessMode.WRITE
+
+    def test_model_diff_with_enum_change_is_json_serializable(self) -> None:
+        a = BusinessActor(id="a", name="A")
+        o = BusinessObject(id="o", name="O")
+        before = Model(
+            concepts=[a, o, Access(id="r", source=a, target=o, access_mode=AccessMode.READ)]
+        )
+        after = Model(
+            concepts=[a, o, Access(id="r", source=a, target=o, access_mode=AccessMode.WRITE)]
+        )
+        d = diff_models(before, after).to_dict()
+        assert d["modified"][0]["changes"]["access_mode"] == {"old": "Read", "new": "Write"}
+        json.dumps(d)
 
 
 class TestConceptChangeToDict:

@@ -6,13 +6,14 @@ import json
 
 import pytest
 
-from etcion.comparison import ConceptChange, FieldChange
+from etcion.comparison import ConceptChange, FieldChange, diff_models
+from etcion.enums import AccessMode
 from etcion.impact import Violation
-from etcion.merge import MergeResult, merge_models
-from etcion.metamodel.business import BusinessActor, BusinessRole
+from etcion.merge import MergeResult, apply_diff, merge_models
+from etcion.metamodel.business import BusinessActor, BusinessObject, BusinessRole
 from etcion.metamodel.concepts import Concept
 from etcion.metamodel.model import Model
-from etcion.metamodel.relationships import Association, Serving
+from etcion.metamodel.relationships import Access, Association, Serving
 
 # ---------------------------------------------------------------------------
 # Fixtures
@@ -201,6 +202,54 @@ class TestMergeResultToDict:
         d = result.to_dict()
         assert d["conflicts"] == []
         assert d["violations"] == []
+
+    def test_conflict_entries_delegate_to_concept_change(self) -> None:
+        """Issue #109: conflict entries carry ConceptChange.to_dict() (old/new values)
+        while keeping the original changed_fields key."""
+        result = self._make_conflict_result()
+        entry = result.to_dict()["conflicts"][0]
+        cc = result.conflicts[0]
+        assert {k: v for k, v in entry.items() if k != "changed_fields"} == cc.to_dict()
+        assert entry["changes"]["name"] == {"old": "Alice", "new": "Alicia"}
+        assert entry["changed_fields"] == ["name"]
+
+    def test_enum_conflict_is_json_serializable(self) -> None:
+        """A conflict on an enum-valued field must still be json.dumps-clean."""
+        a = BusinessActor(id="a", name="A")
+        o = BusinessObject(id="o", name="O")
+        base = Model(
+            concepts=[a, o, Access(id="r", source=a, target=o, access_mode=AccessMode.READ)]
+        )
+        frag = Model(
+            concepts=[a, o, Access(id="r", source=a, target=o, access_mode=AccessMode.WRITE)]
+        )
+        d = merge_models(base, frag, strategy="prefer_fragment").to_dict()
+        assert d["conflicts"][0]["changes"]["access_mode"] == {"old": "Read", "new": "Write"}
+        json.dumps(d)
+
+    def test_violation_result_is_json_serializable(self) -> None:
+        json.dumps(self._make_violation_result().to_dict())
+
+    @pytest.mark.parametrize("strategy", ["prefer_base", "prefer_fragment"])
+    def test_strategy_recorded(self, strategy: str) -> None:
+        base = Model(concepts=[BusinessActor(id="x", name="A")])
+        frag = Model(concepts=[BusinessActor(id="x", name="B")])
+        result = merge_models(base, frag, strategy=strategy)  # type: ignore[arg-type]
+        assert result.strategy == strategy
+        assert result.to_dict()["strategy"] == strategy
+
+    def test_custom_strategy_recorded(self) -> None:
+        base = Model(concepts=[BusinessActor(id="x", name="A")])
+        frag = Model(concepts=[BusinessActor(id="x", name="B")])
+        result = merge_models(base, frag, strategy="custom", resolver=lambda b, f, c: f)
+        assert result.to_dict()["strategy"] == "custom"
+
+    def test_strategy_none_when_not_from_merge_models(self) -> None:
+        """Directly constructed results and apply_diff results carry no strategy."""
+        assert self._make_clean_result().to_dict()["strategy"] is None
+        model = Model(concepts=[BusinessActor(id="a1", name="Alice")])
+        empty = diff_models(model, model)
+        assert apply_diff(model, empty).to_dict()["strategy"] is None
 
 
 # ---------------------------------------------------------------------------

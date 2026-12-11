@@ -1457,3 +1457,111 @@ class TestFullSchemaValidation:
         m.add(b)
         m.add(Serving(source=a, target=b))
         assert validate_exchange_format(serialize_model(m)) == []
+
+
+_ETCION_NS_URI = "https://etcion.dev/xml/1.0"
+
+
+def _dict_constraint_model() -> Model:
+    m = Model()
+    a = ApplicationComponent(name="App", extended_attributes={"owner": "team"})
+    b = ApplicationComponent(name="App2")
+    m.add(a)
+    m.add(b)
+    m.add(Serving(source=a, target=b))
+    m.apply_profile(
+        Profile(
+            name="P",
+            attribute_extensions={
+                ApplicationComponent: {"owner": {"type": str, "allowed": ["team"]}}
+            },
+        )
+    )
+    return m
+
+
+def _root_order(tree: etree._ElementTree) -> list[str]:
+    return [etree.QName(c).localname for c in tree.getroot()]
+
+
+class TestProfileConstraintsSchemaValid:
+    """<etcion:profileConstraints> sits in the ModelType ##other slot after <name> (#122)."""
+
+    def test_dict_constraint_model_validates(self):
+        assert validate_exchange_format(serialize_model(_dict_constraint_model())) == []
+
+    def test_emitted_directly_after_name(self):
+        root = serialize_model(_dict_constraint_model()).getroot()
+        children = list(root)
+        assert etree.QName(children[0]).localname == "name"
+        assert children[1].tag == f"{{{_ETCION_NS_URI}}}profileConstraints"
+
+    def test_only_strict_wildcard_error_against_plain_open_group_xsd(self):
+        """Pins Archi compatibility: Archi validates imports with the plain Open Group
+        XSDs and ignores only the strict-wildcard 'no declaration' error."""
+        from etcion.serialization.xml import _XSD_PATH
+
+        plain = etree.XMLSchema(
+            etree.parse(str(_XSD_PATH), parser=etree.XMLParser(no_network=True))
+        )
+        assert not plain.validate(serialize_model(_dict_constraint_model()))
+        errors = [e.message for e in plain.error_log]
+        assert len(errors) == 1
+        assert "demanded by the strict wildcard" in errors[0]
+
+    def test_etcion_xsd_bundled(self):
+        from etcion.serialization.xml import _ETCION_XSD_PATH
+
+        assert _ETCION_XSD_PATH.is_file()
+
+    def test_constraints_round_trip(self):
+        restored = deserialize_model(serialize_model(_dict_constraint_model()))
+        (profile,) = restored.profiles
+        assert profile.attribute_extensions[ApplicationComponent]["owner"]["allowed"] == ["team"]
+
+    def test_legacy_position_still_read(self):
+        """Files written before #122 carry the element after <propertyDefinitions>."""
+        tree = serialize_model(_dict_constraint_model())
+        root = tree.getroot()
+        pc = root.find(f"{{{_ETCION_NS_URI}}}profileConstraints")
+        root.remove(pc)
+        root.append(pc)
+        restored = deserialize_model(tree)
+        (profile,) = restored.profiles
+        assert profile.attribute_extensions[ApplicationComponent]["owner"]["allowed"] == ["team"]
+        # Re-serializing moves it to the conformant position.
+        assert validate_exchange_format(serialize_model(restored)) == []
+
+
+class TestOpaqueHeadElementOrdering:
+    """Opaque <properties>/<metadata> must be re-emitted before <elements> (#122)."""
+
+    def _with_head_nodes(self) -> etree._ElementTree:
+        tree = serialize_model(_dict_constraint_model())
+        root = tree.getroot()
+        props = etree.Element(f"{{{ARCHIMATE_NS}}}properties")
+        prop = etree.SubElement(props, f"{{{ARCHIMATE_NS}}}property")
+        # Reuse an existing propdef so the IDREF resolves.
+        pd_id = root.find(f"{{{ARCHIMATE_NS}}}propertyDefinitions")[0].get("identifier")
+        prop.set("propertyDefinitionRef", pd_id)
+        val = etree.SubElement(prop, f"{{{ARCHIMATE_NS}}}value")
+        val.text = "model-level"
+        md = etree.Element(f"{{{ARCHIMATE_NS}}}metadata")
+        etree.SubElement(md, f"{{{ARCHIMATE_NS}}}schema").text = "Dublin Core"
+        etree.SubElement(md, f"{{{ARCHIMATE_NS}}}schemaversion").text = "1.1"
+        root.insert(1, md)
+        root.insert(1, props)
+        return tree
+
+    def test_round_trip_keeps_schema_order(self):
+        restored = deserialize_model(self._with_head_nodes())
+        out = serialize_model(restored)
+        order = _root_order(out)
+        assert order[:5] == ["name", "profileConstraints", "properties", "metadata", "elements"]
+        assert validate_exchange_format(out) == []
+
+    def test_metadata_content_preserved(self):
+        out = serialize_model(deserialize_model(self._with_head_nodes()))
+        md = out.getroot().find(f"{{{ARCHIMATE_NS}}}metadata")
+        assert md is not None
+        assert md.find(f"{{{ARCHIMATE_NS}}}schema").text == "Dublin Core"

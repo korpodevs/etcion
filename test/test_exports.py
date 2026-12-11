@@ -110,3 +110,14 @@ def test_no_serialization_functions_in_all() -> None:
     }
     leaked = forbidden & set(etcion.__all__)
     assert leaked == set(), f"Serialization functions leaked into __all__: {leaked}"
+
+
+def test_junction_import_paths() -> None:
+    """Junction lives in metamodel.relationships, is re-exported top-level,
+    and is deliberately not re-exported from metamodel.concepts (Issue #103)."""
+    from etcion.metamodel import concepts, relationships
+
+    assert etcion.Junction is relationships.Junction
+    assert issubclass(relationships.Junction, concepts.RelationshipConnector)
+    assert "Junction" not in concepts.__all__
+    assert not hasattr(concepts, "Junction")

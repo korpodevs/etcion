@@ -5,6 +5,50 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.15.0] - 10 Dec 2026
+
+Merge audit logs and Exchange Format extension conformance. `MergeResult.to_dict()`
+now carries full per-field conflict detail and the merge strategy. Models with
+dict-form profile constraints validate against the bundled XSD and import into
+Archi. Read-then-write of Archi exports carrying `<metadata>` produces valid XML.
+
+### Added
+
+- **`MergeResult.to_dict()` now carries full conflict detail and the merge
+  strategy.** Each `conflicts` entry is `ConceptChange.to_dict()` (including
+  per-field `old` / `new` values) plus the existing `changed_fields` list, and
+  a top-level `strategy` key records the `merge_models` strategy (`null` for
+  `apply_diff` results). New `MergeResult.strategy` attribute. The change is
+  additive; `_schema_version` stays `"1.0"` (#109).
+
+### Fixed
+
+- **`FieldChange.to_dict()` / `ConceptChange.to_dict()` / `ModelDiff.to_dict()`
+  are now `json.dumps`-clean for enum-valued fields.** A change to e.g.
+  `Access.access_mode` previously emitted raw enum members and made
+  `json.dumps` raise `TypeError`; values are now reduced to JSON primitives
+  (`"Read"`, `"Write"`, ...). The raw `FieldChange.old` / `.new` attributes are
+  unchanged (#109).
+- **Models with dict-form profile constraints now validate against the bundled
+  XSD and import into Archi.** `<etcion:profileConstraints>` moved from after
+  `<propertyDefinitions>` (where the schema allows no foreign elements) to
+  `ModelType`'s `##other` extension slot directly after `<name>`. A new bundled
+  `schema/etcion.xsd` declares the etcion namespace, and
+  `validate_exchange_format` loads it alongside the Open Group schemas. Files
+  written by earlier versions are still read (#122).
+- **Read-then-write of files carrying model-level `<properties>` or
+  `<metadata>` (e.g. Archi exports with Dublin Core metadata) now produces
+  valid XML.** These opaque nodes were re-emitted after `<relationships>`
+  instead of before `<elements>` (#129).
+- **`mypy src/` is clean under mypy 2.x** (CI resolves the unpinned `mypy>=1.10`
+  to 2.4.1). No behavior change (#131).
+
+### Documentation
+
+- `etcion.metamodel.concepts` now states that concrete subtypes are not
+  re-exported there and points to where they live; `Junction` is in
+  `etcion.metamodel.relationships` and re-exported as `etcion.Junction` (#103).
+
 ## [0.14.0] - 28 Jun 2026
 
 ArchiMate Exchange Format conformance hardening and a restored
