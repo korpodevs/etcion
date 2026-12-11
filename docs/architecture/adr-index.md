@@ -55,6 +55,11 @@ index of every ADR in the repository.
 | ADR-045 | Model Merge Operations | PROPOSED |
 | ADR-046 | Data Export Contract Architecture | PROPOSED |
 | ADR-047 | Graph Metadata Export for Visualization Libraries | PROPOSED |
+| ADR-048 | Serializable Pattern Predicates via Pattern.where_attr() | ACCEPTED |
+| ADR-049 | Relationship.name defaults to empty string | ACCEPTED |
+| ADR-050 | extended_attributes lifted from Element to Concept | ACCEPTED |
+| ADR-051 | Structural Sharing for Impact Analysis and Model Editing | ACCEPTED |
+| ADR-052 | Diagram Model for Views | PROPOSED |
 
 !!! note "Regenerating this table"
     Run `python scripts/generate_adr_index.py` to regenerate the table from
