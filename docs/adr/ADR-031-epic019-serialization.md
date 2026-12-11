@@ -249,3 +249,35 @@ The `extended_attributes` keys are the non-obvious vector: a single malformed ke
 Rationale for raise-as-default over silent sanitize: the offending ids are frequently meaningful external-system keys, and silently rewriting them breaks traceability and any external references. Failing loud and early is more debuggable than ids that silently changed shape. The check is a cheap regex over a bounded set, so it is on by default; full XSD validation (Decision 8) remains the authoritative, opt-in superset behind it.
 
 This is intentionally not a Pydantic validator on `Concept.id` — that would violate ADR-006 and reject valid models destined for non-XML formats.
+
+## Addendum (2026-12-10): schema-valid placement of etcion extension elements (#122)
+
+This addendum amends **Decision 7 (Round-Trip Fidelity)** and **Decision 8 (XSD Validation)**.
+
+### Problem
+
+Profiles using the dict constraint form (Issue #52) serialize their constraint metadata as `<etcion:profileConstraints>` (namespace `https://etcion.dev/xml/1.0`). It was emitted after `<propertyDefinitions>`, where `ModelType` permits no foreign elements, so every such model failed the bundled XSD (`SCHEMAV_ELEMENT_CONTENT: ... This element is not expected`). It was also **rejected by Archi on import**. Archi validates imports against the plain Open Group XSDs and ignores only one error class (see below), and "not expected" is not in it.
+
+Separately, opaque model children captured on read (`<properties>`, `<metadata>`, foreign-namespace nodes) were re-emitted after `<relationships>`, although `ModelType` requires them before `<elements>`. So round-tripping any file that carried them, e.g. Archi's Dublin Core `<metadata>`, produced invalid XML.
+
+### Options considered
+
+The bundled schema offers two extension points, both `<xs:any namespace="##other" processContents="strict"/>` (`grp.any`):
+
+1. **`ModelType` root, after `<name>`/`<documentation>`**, inherited from `NamedReferenceableType`.
+2. **Inside `<metadata>`** (`SchemaInfoGroup`).
+
+A third option, encoding constraints as model-level `<properties>` with JSON values, would validate against the plain Open Group XSDs with no extra schema. It was rejected because the entries would appear as user-visible clutter in tools such as Archi and would collide with the user's own property namespace. Gating the element behind a flag was rejected too, because dict-form constraints would then be silently dropped by default.
+
+### Decision
+
+- `<etcion:profileConstraints>` is emitted in **extension point 1, directly after `<name>`**. It stays a root child, so files written before #122 (element after `<propertyDefinitions>`) are still read with no compatibility code. It also stays out of the Dublin Core metadata that other tools write.
+- A strict wildcard requires a declaration for the foreign element. **`schema/etcion.xsd`** declares the etcion namespace. `validate_exchange_format` builds an in-memory wrapper that imports it and includes `archimate3_Diagram.xsd`, so "everything we emit validates against the bundled XSD set" holds again.
+- **Archi compatibility.** Archi's `XMLValidator` validates with only the Open Group and Dublin Core XSDs. It deliberately swallows the `"The matching wildcard is strict, but no declaration can be found"` error so that files carrying additional extension content still import. Validated against the plain Open Group set, etcion output produces exactly that one error. A test pins this. Archi does not read the constraints, so they do not survive an Archi re-export. That was already the case.
+- **Head ordering.** On write, opaque nodes are partitioned. Foreign-namespace nodes, `<properties>` and `<metadata>` are inserted after `<name>` (after the etcion extension) in `ModelType` order. Everything else, e.g. `<organizations>`, keeps its position after `<relationships>`.
+
+### Consequences
+
+- Dict-constraint models validate and import into Archi.
+- Read-then-write of files carrying `<metadata>` / model-level `<properties>` now produces valid XML.
+- Third-party validators that use only the Open Group XSDs and treat every error as fatal will reject etcion extension content unless they are given `etcion.xsd`. The spec intends this for strict wildcards ("the schema must be imported").

@@ -24,6 +24,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `json.dumps` raise `TypeError`; values are now reduced to JSON primitives
   (`"Read"`, `"Write"`, ...). The raw `FieldChange.old` / `.new` attributes are
   unchanged (#109).
+- **Models with dict-form profile constraints now validate against the bundled
+  XSD and import into Archi.** `<etcion:profileConstraints>` moved from after
+  `<propertyDefinitions>` (where the schema allows no foreign elements) to
+  `ModelType`'s `##other` extension slot directly after `<name>`. A new bundled
+  `schema/etcion.xsd` declares the etcion namespace, and
+  `validate_exchange_format` loads it alongside the Open Group schemas. Files
+  written by earlier versions are still read (#122).
+- **Read-then-write of files carrying model-level `<properties>` or
+  `<metadata>` (e.g. Archi exports with Dublin Core metadata) now produces
+  valid XML.** These opaque nodes were re-emitted after `<relationships>`
+  instead of before `<elements>` (#129).
 
 ## [0.14.0] - 28 Jun 2026
 
