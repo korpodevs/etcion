@@ -5,7 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.15.0] - 10 Dec 2026
+
+Merge audit logs and Exchange Format extension conformance. `MergeResult.to_dict()`
+now carries full per-field conflict detail and the merge strategy. Models with
+dict-form profile constraints validate against the bundled XSD and import into
+Archi. Read-then-write of Archi exports carrying `<metadata>` produces valid XML.
 
 ### Added
 
@@ -35,6 +40,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `<metadata>` (e.g. Archi exports with Dublin Core metadata) now produces
   valid XML.** These opaque nodes were re-emitted after `<relationships>`
   instead of before `<elements>` (#129).
+- **`mypy src/` is clean under mypy 2.x** (CI resolves the unpinned `mypy>=1.10`
+  to 2.4.1). No behavior change (#131).
+
+### Documentation
+
+- `etcion.metamodel.concepts` now states that concrete subtypes are not
+  re-exported there and points to where they live; `Junction` is in
+  `etcion.metamodel.relationships` and re-exported as `etcion.Junction` (#103).
 
 ## [0.14.0] - 28 Jun 2026
 
